@@ -165,7 +165,7 @@ def handle_turnstile(sb, timeout=90):
 
 def extract_expiry(sb):
     try:
-        text = sb.get_page_text()
+        text = sb.execute_script("return document.body ? document.body.innerText : '';") or ""
     except Exception:
         return ""
     m = re.search(r"到期时间\s*(\d{4}-\d{2}-\d{2})", text)
@@ -208,8 +208,10 @@ def main():
     with SB(**sb_kwargs) as sb:
         try:
             print(f"访问 {BASE_URL}/auth/login")
-            sb.open(f"{BASE_URL}/auth/login")
-            sb.wait_for_ready_state_complete()
+            try:
+                sb.uc_open_with_reconnect(f"{BASE_URL}/auth/login", reconnect_time=6)
+            except Exception:
+                sb.open(f"{BASE_URL}/auth/login")
             sb.sleep(5)
             print(f"当前URL: {sb.get_current_url()}, Title: {sb.get_title()}")
 
@@ -219,17 +221,39 @@ def main():
                 handle_turnstile(sb)
                 sb.sleep(3)
 
+            # 经代理打开可能慢：最多等 30 秒轮询邮箱框，别一上来就判死
+            email_candidates = [
+                'input[type="email"]', 'input[name="email"]',
+                'input[name*="email" i]', 'input[id*="email" i]',
+                'input[autocomplete="email"]', 'input[autocomplete="username"]',
+                'input[placeholder*="mail" i]', 'input[type="text"]',
+            ]
             email_sel = None
-            for sel in ['input[type="email"]', 'input[name="email"]',
-                        'input[id*="email"]', 'input[placeholder*="mail" i]',
-                        'input[type="text"]']:
-                if sb.is_element_present(sel):
-                    email_sel = sel
+            for i in range(30):
+                for sel in email_candidates:
+                    if sb.is_element_present(sel):
+                        email_sel = sel
+                        break
+                if email_sel:
                     break
+                if i in (5, 12, 20):
+                    print("表单未出现，尝试点击挑战验证框...")
+                    click_turnstile(sb)
+                sb.sleep(3)
             if not email_sel:
-                print("没找到邮箱输入框，页面内容前 800 字：")
+                print("没找到邮箱输入框，页面上的 input 属性（不含值）：")
                 try:
-                    print(sb.get_page_text()[:800])
+                    print(sb.execute_script(
+                        "return Array.from(document.querySelectorAll('input'))"
+                        ".map(function(e){return [e.type,e.name,e.id,e.placeholder,"
+                        "e.autocomplete].join('|')}).join('\\n') || '(无 input)';"
+                    ))
+                except Exception as e:
+                    print(f"读 input 失败: {e}")
+                print("页面内容前 800 字：")
+                try:
+                    print(str(sb.execute_script(
+                        "return document.body ? document.body.innerText : '';"))[:800])
                 except Exception as e:
                     print(f"读页面失败: {e}")
                 notify("登录失败", "没找到邮箱输入框")
@@ -250,7 +274,19 @@ def main():
             else:
                 print("未检测到 Turnstile")
 
-            sb.click('button[type="submit"]')
+            if sb.is_element_present('button[type="submit"], input[type="submit"]'):
+                sb.click('button[type="submit"], input[type="submit"]')
+            else:
+                clicked = click_button_by_text(
+                    sb, ["Login", "Log in", "Sign in", "登录"])
+                if not clicked:
+                    print("没找到登录按钮，页面内容前 800 字：")
+                    try:
+                        print(str(sb.execute_script("return document.body ? document.body.innerText : '';"))[:800])
+                    except Exception:
+                        pass
+                    notify("登录失败", "没找到登录按钮")
+                    return
             print("已提交登录")
             sb.sleep(6)
             sb.wait_for_ready_state_complete()
