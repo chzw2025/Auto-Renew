@@ -32,12 +32,6 @@ jobs:
           pip install seleniumbase requests
           seleniumbase install chromedriver
 
-      - name: ⚙ 设置代理 (sing-box)
-        env:
-          NODE_LINK: ${{ secrets.NODE_LINK }}
-        run: |
-          bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
-
       - name: 🚀 运行登录脚本
         env:
           EMAIL: ${{ secrets.KATABUMP_EMAIL }}
@@ -45,7 +39,7 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           FORCE_RENEW: ${{ inputs.force || 'false' }}
-          IS_PROXY: "true"
+          IS_PROXY: "false"
           PROXY_SERVER: "http://127.0.0.1:1080"
         run: |
           xvfb-run --auto-servernum python3 katabump_app.py
