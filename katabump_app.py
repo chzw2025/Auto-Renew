@@ -210,10 +210,33 @@ def main():
             print(f"访问 {BASE_URL}/auth/login")
             sb.open(f"{BASE_URL}/auth/login")
             sb.wait_for_ready_state_complete()
-            sb.sleep(3)
+            sb.sleep(5)
+            print(f"当前URL: {sb.get_current_url()}, Title: {sb.get_title()}")
 
-            print("填写邮箱...")
-            sb.input('input[type="email"]', EMAIL)
+            # 先过可能的全页 Cloudflare 挑战，再找表单
+            if turnstile_present(sb) and not sb.is_element_present('input[type="password"]'):
+                print("疑似全页挑战，先处理 Turnstile...")
+                handle_turnstile(sb)
+                sb.sleep(3)
+
+            email_sel = None
+            for sel in ['input[type="email"]', 'input[name="email"]',
+                        'input[id*="email"]', 'input[placeholder*="mail" i]',
+                        'input[type="text"]']:
+                if sb.is_element_present(sel):
+                    email_sel = sel
+                    break
+            if not email_sel:
+                print("没找到邮箱输入框，页面内容前 800 字：")
+                try:
+                    print(sb.get_page_text()[:800])
+                except Exception as e:
+                    print(f"读页面失败: {e}")
+                notify("登录失败", "没找到邮箱输入框")
+                return
+
+            print(f"填写邮箱... ({email_sel})")
+            sb.input(email_sel, EMAIL)
             sb.sleep(1)
             print("填写密码...")
             sb.input('input[type="password"]', PASSWORD)
