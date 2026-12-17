@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       actions: write
-      contents: read
+      contents: write
 
     steps:
       - uses: actions/checkout@v6
@@ -52,6 +52,15 @@ jobs:
           pkill -f chrome || true
           pkill -f Xvfb || true
           rm -f sing-box sing-box-config.json sing-box.log
+
+      - name: 💓 保活提交（防定时任务因长期无活动被停）
+        if: always()
+        run: |
+          TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S' > katabump-time.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add katabump-time.txt
+          git diff --cached --quiet || (git commit -m "Auto Update" && git push)
 
       - name: 🧹 清理旧的工作流运行记录
         if: always()
