@@ -119,8 +119,8 @@ def _xdotool_click(sb, coords):
                 break
         except Exception:
             pass
-    subprocess.run(["xdotool", "mousemove", "--sync", str(ax), str(ay)],
-                   timeout=3, stderr=subprocess.DEVNULL)
+    subprocess.run(["xdotool", "mousemove", str(ax), str(ay)],
+                   timeout=5, stderr=subprocess.DEVNULL)
     time.sleep(0.15)
     subprocess.run(["xdotool", "click", "1"], timeout=2, stderr=subprocess.DEVNULL)
 
@@ -136,7 +136,7 @@ def click_turnstile(sb):
         print(f"底层点击失败: {e}")
     # 兜底 cdp 点击
     try:
-        sb.cdp.click_captcha()
+        sb.cdp.click_captcha() if getattr(sb,"cdp",None) else sb.click("input[type=checkbox]")
         return True
     except Exception as e:
         print(f"click_captcha 出错: {e}")
@@ -330,6 +330,16 @@ def main():
                 return
             print(f"已点击「{clicked}」按钮")
             sb.sleep(5)
+            print("点击后页面文字前 1000 字：")
+            try:
+                print(str(sb.execute_script(
+                    "return document.body ? document.body.innerText : '';"))[:1000])
+                print("页面按钮：", sb.execute_script(
+                    "return Array.from(document.querySelectorAll('button,a'))"
+                    ".map(function(e){return (e.innerText||'').trim()})"
+                    ".filter(function(t){return t}).join(' | ');"))
+            except Exception as e:
+                print(f"读页面失败: {e}")
 
             # 点续期后可能弹确认框 / Turnstile
             if turnstile_present(sb) and not turnstile_token(sb):
